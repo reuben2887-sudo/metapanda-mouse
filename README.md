@@ -54,7 +54,7 @@ metapanda-mouse
 ```bash
 git clone https://github.com/reuben2887-sudo/metapanda-mouse.git
 cd metapanda-mouse
-./build-deb.sh
+bash build-deb.sh
 sudo apt install ./dist/metapanda-mouse_1.0.0_all.deb
 ```
 
