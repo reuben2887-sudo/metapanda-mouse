@@ -159,7 +159,7 @@ def valid_block(memory, offset, count):
 
 def read_memory(fd):
     memory = bytearray(44)
-    required = 20
+    required = 12
     address = 0
     while address < required:
         count = min(10, required - address)
@@ -170,8 +170,8 @@ def read_memory(fd):
         request[16] = (0x55 - sum(request[:16])) & 0xFF
         response = exchange(fd, bytes(request))
         memory[address:address + count] = response[6:6 + count]
-        if address == 10 and memory[10] < 8:
-            required = max(20, 12 + (memory[10] + 1) * 4)
+        if address == 0 and 1 <= memory[2] <= 8:
+            required = max(12, 12 + memory[2] * 4)
         address += count
     return memory
 
@@ -213,10 +213,10 @@ def read_state(fd, product, name):
 
     memory = read_memory(fd)
 
-    if not all((valid_block(memory, 0, 2), valid_block(memory, 4, 2),
-                valid_block(memory, 10, 2))):
-        raise MouseError("鼠标返回了无效的 DPI 数据")
-    count = memory[10] + 1
+    if not all((valid_block(memory, 0, 2), valid_block(memory, 2, 2),
+                valid_block(memory, 4, 2), valid_block(memory, 10, 2))):
+        raise MouseError("鼠标返回了无效的配置数据")
+    count = memory[2]
     current = memory[4]
     if not 1 <= count <= 8 or current >= count:
         raise MouseError("鼠标返回了未知的 DPI 档位")
@@ -241,6 +241,7 @@ def read_state(fd, product, name):
         "stages": stages,
         "stage": current,
         "memory": bytes(memory).hex(),
+        "lod": memory[10] if memory[10] in (1, 2) else None,
         "polling_rate": POLLING_VALUES.get(memory[0], 0),
         "polling_rates": [125, 1000] if product == 0xF5A9 else list(POLLING_CODES),
     }
@@ -314,6 +315,29 @@ def set_polling_rate(target, product=None):
         os.close(fd)
 
 
+def set_lod(target, product=None):
+    if target not in (1, 2):
+        raise MouseError("LOD 仅支持 1 mm 和 2 mm")
+    path, product, name = find_device(product)
+    fd = os.open(path, os.O_RDWR | os.O_NONBLOCK)
+    try:
+        before = read_state(fd, product, name)
+        if before["lod"] == target:
+            return before
+        try:
+            write_setting(fd, 10, target)
+        except MouseError:
+            pass
+        after = read_state(fd, product, name)
+        if after["lod"] != target:
+            raise MouseError("LOD 回读不一致，未确认切换成功")
+        if after["polling_rate"] != before["polling_rate"] or after["stages"] != before["stages"]:
+            raise MouseError("检测到其他鼠标参数异常变化")
+        return after
+    finally:
+        os.close(fd)
+
+
 def save_dpi_backup(state):
     if os.path.exists(BACKUP_PATH):
         return
@@ -334,11 +358,11 @@ def save_dpi_backup(state):
 
 def restore_dpi_memory(fd, state):
     memory = bytes.fromhex(state["memory"])
-    count = memory[10] + 1
+    count = memory[2]
     for index in range(count):
         offset = 12 + index * 4
         write_block(fd, offset, memory[offset:offset + 4])
-    write_setting(fd, 10, count - 1)
+    write_setting(fd, 2, count)
     write_setting(fd, 4, state["stage"])
 
 
@@ -361,7 +385,7 @@ def set_dpi_stages(values, product=None):
                 write_setting(fd, 4, 0)
             if len(values) <= len(before["stages"]):
                 if len(values) != len(before["stages"]):
-                    write_setting(fd, 10, len(values) - 1)
+                    write_setting(fd, 2, len(values))
                 for index, block in enumerate(blocks):
                     offset = 12 + index * 4
                     if original[offset:offset + 4] != block:
@@ -371,7 +395,7 @@ def set_dpi_stages(values, product=None):
                     offset = 12 + index * 4
                     if original[offset:offset + 4] != block:
                         write_block(fd, offset, block)
-                write_setting(fd, 10, len(values) - 1)
+                write_setting(fd, 2, len(values))
             after = read_state(fd, product, name)
             actual = tuple(x for x, _ in after["stages"])
             if actual != values:
@@ -396,7 +420,7 @@ def set_dpi_stages(values, product=None):
 class MouseWindow(Gtk.Window):
     def __init__(self, application):
         super().__init__(application=application, title="玄熊猫鼠标")
-        self.set_default_size(560, 430)
+        self.set_default_size(560, 500)
         self.set_resizable(False)
         self.set_border_width(20)
         self.set_icon_name("input-mouse")
@@ -406,6 +430,7 @@ class MouseWindow(Gtk.Window):
         self.state = None
         self.dpi_buttons = []
         self.polling_buttons = []
+        self.lod_buttons = []
 
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
         self.add(box)
@@ -476,6 +501,15 @@ class MouseWindow(Gtk.Window):
         self.polling_box.set_homogeneous(True)
         box.pack_start(self.polling_box, False, False, 0)
 
+        self.lod_label = Gtk.Label()
+        self.lod_label.set_markup("<b>LOD（静默高度）</b>")
+        box.pack_start(self.lod_label, False, False, 0)
+
+        self.lod_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+        self.lod_box.set_halign(Gtk.Align.CENTER)
+        self.lod_box.set_homogeneous(True)
+        box.pack_start(self.lod_box, False, False, 0)
+
         self.refresh_button = Gtk.Button(label="刷新")
         self.refresh_button.connect("clicked", lambda _: self.refresh())
         box.pack_end(self.refresh_button, False, False, 0)
@@ -529,6 +563,7 @@ class MouseWindow(Gtk.Window):
             self.status.set_text(error)
             self.rebuild_dpi_buttons()
             self.rebuild_polling_buttons()
+            self.rebuild_lod_buttons()
             return False
         self.state = result
         self.show_state()
@@ -541,6 +576,7 @@ class MouseWindow(Gtk.Window):
         self.set_battery(battery_value, self.state["charging"])
         self.rebuild_dpi_buttons()
         self.rebuild_polling_buttons()
+        self.rebuild_lod_buttons()
 
     def rebuild_dpi_buttons(self):
         self.updating = True
@@ -590,8 +626,26 @@ class MouseWindow(Gtk.Window):
         self.updating = False
         self.update_control_sensitivity()
 
+    def rebuild_lod_buttons(self):
+        self.updating = True
+        for child in self.lod_box.get_children():
+            self.lod_box.remove(child)
+        self.lod_buttons = []
+        group = None
+        for value, label in ((1, "1 mm"), (2, "2 mm（推荐）")):
+            button = Gtk.RadioButton.new_with_label_from_widget(group, label)
+            if group is None:
+                group = button
+            button.set_active(self.state is not None and self.state["lod"] == value)
+            button.connect("toggled", self.lod_toggled, value)
+            self.lod_box.pack_start(button, True, True, 0)
+            button.show()
+            self.lod_buttons.append(button)
+        self.updating = False
+        self.update_control_sensitivity()
+
     def update_control_sensitivity(self):
-        for button in self.dpi_buttons + self.polling_buttons:
+        for button in self.dpi_buttons + self.polling_buttons + self.lod_buttons:
             button.set_sensitive(not self.backend_busy)
         for control in (self.dpi_value, self.dpi_apply_button, self.default_dpi_button):
             control.set_sensitive(not self.backend_busy and self.state is not None)
@@ -706,6 +760,40 @@ class MouseWindow(Gtk.Window):
         self.state = result
         self.show_state()
         self.status.set_text("已切换至 " + str(result["polling_rate"]) + " Hz · 硬件回读成功")
+        return False
+
+    def lod_toggled(self, button, value):
+        if self.updating or self.backend_busy or not button.get_active() or self.state is None:
+            return
+        if value == self.state["lod"]:
+            return
+        self.backend_busy = True
+        self.refresh_button.set_sensitive(False)
+        self.update_control_sensitivity()
+        self.status.set_text("正在切换鼠标 LOD…")
+        product = self.state["product"]
+        threading.Thread(target=self.lod_worker, args=(value, product), daemon=True).start()
+
+    def lod_worker(self, value, product):
+        try:
+            result = set_lod(value, product)
+            GLib.idle_add(self.lod_done, result, None)
+        except Exception as error:
+            GLib.idle_add(self.lod_done, None, str(error))
+
+    def lod_done(self, result, error):
+        if self.destroyed:
+            return False
+        self.backend_busy = False
+        self.refresh_button.set_sensitive(True)
+        if error is not None:
+            self.status.set_text(error)
+            if self.state is not None:
+                self.rebuild_lod_buttons()
+            return False
+        self.state = result
+        self.show_state()
+        self.status.set_text("LOD 已切换至 " + str(result["lod"]) + " mm · 硬件回读成功")
         return False
 
 
