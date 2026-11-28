@@ -3,7 +3,7 @@ set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")" && pwd)
 PACKAGE=metapanda-mouse
-VERSION=1.0.0
+VERSION=1.1.0
 STAGING="$ROOT/build/root"
 OUTPUT="$ROOT/dist/${PACKAGE}_${VERSION}_all.deb"
 

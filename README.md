@@ -15,6 +15,7 @@
 - 支持 50–26000 DPI，步进 50。
 - 一键写入官方默认七档：800、1600、2400、3200、6400、13000、26000 DPI。
 - 调整鼠标硬件回报率：125、250、500、1000、2000、4000 Hz。
+- 追加 LOD（静默高度）功能：支持 1 mm 和 2 mm，2 mm 为推荐选项。
 - 支持有线端点和 2.4G 接收器端点。
 
 当前适配的设备 ID：
@@ -30,7 +31,7 @@
 在 Releases 页面下载最新的 `metapanda-mouse_*_all.deb`，然后在安装包所在目录运行：
 
 ```bash
-sudo apt install ./metapanda-mouse_1.0.0_all.deb
+sudo apt install ./metapanda-mouse_1.1.0_all.deb
 ```
 
 安装后在应用菜单搜索“玄熊猫鼠标”，或运行：
@@ -47,6 +48,7 @@ metapanda-mouse
 - 输入数值后点击“写入当前档”，会改写当前选中的 DPI 档位。
 - 点击“官方七档”可恢复默认七档。
 - 回报率区域用于直接写入鼠标硬件回报率。
+- LOD 区域可切换 1 mm 或 2 mm（推荐）静默高度。
 - 写入操作均需要鼠标回复并回读确认。
 
 首次修改 DPI 前，程序会保存原始配置到：
@@ -61,7 +63,7 @@ metapanda-mouse
 git clone https://github.com/reuben2887-sudo/metapanda-mouse.git
 cd metapanda-mouse
 bash build-deb.sh
-sudo apt install ./dist/metapanda-mouse_1.0.0_all.deb
+sudo apt install ./dist/metapanda-mouse_1.1.0_all.deb
 ```
 
 构建需要 `dpkg-deb`；桌面文件校验使用 `desktop-file-utils`。
