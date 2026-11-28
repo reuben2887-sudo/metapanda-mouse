@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=玄熊猫鼠标
+Comment=查看鼠标电量，调整鼠标 DPI 和回报率
+Exec=metapanda-mouse
+Icon=input-mouse
+Terminal=false
+Categories=Utility;
+Keywords=鼠标;DPI;电量;回报率;Metapanda;
+StartupNotify=true

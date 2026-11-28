@@ -1,0 +1,11 @@
+Package: metapanda-mouse
+Version: 1.0.0
+Section: utils
+Priority: optional
+Architecture: all
+Depends: python3, python3-gi, gir1.2-gtk-3.0, udev
+Maintainer: Metapanda Mouse Community <metapanda-mouse@users.noreply.github.com>
+Description: Metapanda mouse configuration utility
+ 玄熊猫鼠标社区工具，非玄派官方驱动。
+ 支持读取鼠标电量、切换和编辑鼠标内部 DPI 档位，以及调整硬件回报率。
+ 支持 3554:f5a9、3554:f5ab 和 3554:f5ac 设备端点。
