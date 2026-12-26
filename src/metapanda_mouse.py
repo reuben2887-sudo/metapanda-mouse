@@ -813,4 +813,5 @@ class MouseApplication(Gtk.Application):
 
 if __name__ == "__main__":
     GLib.set_application_name("玄熊猫鼠标")
+    GLib.set_prgname("local.metapanda.Mouse")
     MouseApplication().run(sys.argv)
